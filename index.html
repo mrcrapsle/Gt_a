@@ -689,6 +689,8 @@
       font-size: 16px;
       font-family: inherit;
     }
+    .region-box { margin-bottom: 10px; }
+    .region-box label { display: block; font-size: 12px; font-weight: 700; color: var(--cyan); margin-bottom: 4px; }
     #fontScaleBtns .chip.active { background: linear-gradient(135deg, var(--pink), #b81dff); color: #fff; border-color: transparent; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   </style>
@@ -728,6 +730,10 @@
         <div class="progress-bar"><div id="itemsProgressBar" class="progress-fill"></div></div>
       </div>
 
+      <div class="region-box">
+        <label for="regionSelect">📍 Wo bist du?</label>
+        <select id="regionSelect" class="setting-select"></select>
+      </div>
       <div id="itemFilters" class="filter-row"></div>
       <div id="itemStatus" class="status-bar"></div>
       <div id="itemsList"></div>
@@ -1235,6 +1241,7 @@
 
     let state = loadState();
     let itemFilter = "all";
+    let regionFilter = "all";
     let glitchFilter = "all";
     let cheatFilter = "Alle";
     let cheatStateFilter = "all";
@@ -1393,7 +1400,17 @@
         });
       });
 
+      // Regionen aus allen Einträgen; "Alle" bleibt die Grundeinstellung.
+      const regions = [...new Set(items.map(i => i.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+      if (regionFilter !== "all" && !regions.includes(regionFilter)) regionFilter = "all";
+      const regSel = document.getElementById("regionSelect");
+      regSel.innerHTML = [`<option value="all">Alle Gegenden</option>`]
+        .concat(regions.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`)).join("");
+      regSel.value = regionFilter;
+      regSel.onchange = () => { regionFilter = regSel.value; renderItems(); };
+
       const filtered = items.filter(item => {
+        if (regionFilter !== "all" && item.region !== regionFilter) return false;
         if (itemFilter === "weapon" && item.type !== "weapon") return false;
         if (itemFilter === "stash" && item.type !== "stash") return false;
         if (itemFilter === "found" && !state.found[item.id]) return false;
@@ -1404,8 +1421,9 @@
       });
 
       const activeLabel = filters.find(f => f.id === itemFilter)?.label || "Alle";
+      const regionLabel = regionFilter === "all" ? "" : ` · 📍 ${regionFilter}`;
       document.getElementById("itemStatus").innerHTML =
-        `<span>Filter: <strong>${activeLabel}</strong></span><span>${filtered.length} Einträge</span>`;
+        `<span>Filter: <strong>${activeLabel}</strong>${regionLabel}</span><span>${filtered.length} Einträge</span>`;
 
       const list = document.getElementById("itemsList");
       if (!filtered.length) {
