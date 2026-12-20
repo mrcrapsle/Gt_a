@@ -126,7 +126,7 @@ const BET = {
     { s: "Dabei ging es um {n}." },
     { s: "Auch {n} stand an diesem Tag an." }
   ],
-  closers: ["Das hat gut geklappt.", "Die Aufgaben waren gut machbar.", "Dabei habe ich einiges dazugelernt.",
+  closers: ["Das hat gut geklappt.", "Ich habe mir dabei die Abläufe genauer angesehen.", "Dabei habe ich einiges dazugelernt.",
             "Das war eine gute Übung für den Ablauf."]
 };
 
@@ -144,17 +144,32 @@ const BS = {
             "Das Thema war für mich gut verständlich.", "Einige Punkte muss ich noch nacharbeiten."]
 };
 
-// Präteritum (Erzählzeit) für Infinitive, die in den Stichpunkten vorkommen
+// Präteritum (Erzählzeit)
 const IRR = {sein:"war",haben:"hatte",werden:"wurde",gehen:"ging",kommen:"kam",nehmen:"nahm",geben:"gab",
   finden:"fand",bringen:"brachte",denken:"dachte",wissen:"wusste",helfen:"half",lesen:"las",sehen:"sah",
   tragen:"trug",schreiben:"schrieb",bleiben:"blieb",fahren:"fuhr",laufen:"lief",halten:"hielt",stehen:"stand",
-  schließen:"schloss",beginnen:"begann",bekommen:"bekam",sprechen:"sprach",nennen:"nannte",einlegen:"legte ein",
-  einräumen:"räumte ein"};
+  schließen:"schloss",beginnen:"begann",bekommen:"bekam",sprechen:"sprach",nennen:"nannte",
+  fangen:"fing",rufen:"rief",treffen:"traf",messen:"maß",essen:"aß",legen:"legte",sitzen:"saß",ziehen:"zog",
+  schieben:"schob",biegen:"bog",heben:"hob",brechen:"brach",stechen:"stach",wiegen:"wog",verbinden:"verband",anerkennen:"anerkannte"};
 function praet(v) {
   if (IRR[v]) return IRR[v];
-  let s = v.replace(/en$/, "").replace(/n$/, "");
+  const s = /(eln|ern)$/.test(v) ? v.slice(0, -1) : v.replace(/en$/, "");
   const e = /([dt]|[^aeiouäöü][mn])$/.test(s) ? "e" : "";
   return s + e + "te";
+}
+// Trennbare Vorsilben: "abheften" -> "heftete ab"
+const SEP = ["zurück","zusammen","durch","mitt","ab","an","auf","aus","bei","ein","fest","her","hin","hoch",
+  "los","mit","nach","vor","weg","zu","dar","um","frei","teil","statt","fort","hinzu","heim"].sort((a, b) => b.length - a.length);
+const SEP_EXC = ["durchsuchen","umfassen","umgehen","anerkennen","übersetzen","durchdringen"];
+function verbForms(inf) {
+  if (!SEP_EXC.includes(inf)) {
+    for (const p of SEP) {
+      const rest = inf.slice(p.length);
+      if (inf.startsWith(p) && /^[a-zäöüß]{3,}(en|ern|eln)$/.test(rest) && rest.length >= 4 && p !== "mitt")
+        return { pre: p, v: praet(rest) };
+    }
+  }
+  return { pre: "", v: praet(inf) };
 }
 // Eingabe: "kontrollieren die Bestände auf Lücken" -> Verb + Objekt
 // Eingabe: "Waren verräumt" -> Objekt + Partizip
@@ -162,8 +177,10 @@ function praet(v) {
 function parseBullet(b) {
   const c = b.replace(/[.;:,\s]+$/, "");
   const w = c.split(/\s+/);
-  if (w.length >= 2 && /^[a-zäöüß]{3,}(en|ern|eln)$/.test(w[0]) && w[0] !== "waren")
-    return { type: "verb", v: praet(w[0]), obj: w.slice(1).join(" ") };
+  if (w.length >= 2 && /^[a-zäöüß]{3,}(en|ern|eln)$/.test(w[0]) && w[0] !== "waren") {
+    const f = verbForms(w[0]);
+    return { type: "verb", v: f.v, pre: f.pre, obj: w.slice(1).join(" ") };
+  }
   const last = w[w.length - 1];
   if (w.length >= 2 && /^[a-zäöüß]/.test(last) && /(t|en|n)$/.test(last))
     return { type: "part", obj: w.slice(0, -1).join(" "), part: last };
@@ -171,10 +188,32 @@ function parseBullet(b) {
 }
 const objKey = o => o.split(/\s+/).slice(0, 2).join(" ").toLowerCase();
 const pron = o => (/^das /i.test(o) ? "es" : /^der /i.test(o) ? "ihn" : "sie");
-const VERB_OPEN_PROB = 0.7;
+const pick = (a, p) => (Math.random() < p ? rnd(a) : "");
+
+// Zusätze, damit die Sätze länger und lebendiger werden
+const EXTRA = {
+  betrieb: {
+    ort: ["im Büro", "am Arbeitsplatz", "im Lager", "in der Werkstatt", "an der Kasse", "im Verkaufsraum", "am Empfang", "in der Halle"],
+    art: ["sorgfältig", "genau nach Vorgabe", "selbstständig", "in Absprache mit meinem Ausbilder", "gemeinsam mit einem Kollegen",
+          "unter Anleitung eines Fachkollegen", "Schritt für Schritt", "möglichst zügig", "gewissenhaft und mit Blick auf Details",
+          "so, wie es im Betrieb üblich ist", "zuerst grob und dann im Detail"],
+    zweck: ["um die Unterlagen vollständig zu haben", "damit die weitere Bearbeitung reibungslos laufen konnte",
+            "um Fehler frühzeitig zu erkennen", "damit die Kollegen den Stand nachvollziehen konnten",
+            "um den Ablauf sauber zu dokumentieren", "damit am Ende des Tages nichts offen blieb",
+            "damit ich den nächsten Arbeitsschritt vorbereiten konnte"],
+    tail: ["wobei ich auf die Vorgaben des Kunden achtete", "wobei ich einiges über die Abläufe lernte",
+           "was mir einen guten Überblick verschaffte", "wobei ich mich zunächst an der Vorlage orientierte",
+           "sodass ich die Schritte gut nachvollziehen konnte", "wobei mein Ausbilder mir einige Tipps gab"]
+  },
+  bs: {
+    tail: ["wobei wir vor allem Praxisbeispiele aus dem Betrieb durchgingen", "wobei wir die wichtigsten Begriffe gemeinsam wiederholten",
+           "wobei sich einige Punkte aus dem letzten Unterricht wiederholten", "wobei ich mir zu den Beispielen Notizen machte"]
+  }
+};
 
 function formulieren(inp) {
   const cfg = inp.bereich === "bs" ? BS : BET;
+  const ex = EXTRA[inp.bereich];
   const key = i => inp.bereich + ":" + i;
   const hist = load(HKEY, []);
   const all = cfg.frames.map((_, i) => i);
@@ -183,28 +222,31 @@ function formulieren(inp) {
   const F = inp.bereich === "bs" ? (inp.fach ? "Im Fach " + inp.fach : "Im Unterricht") : "";
   const openQ = shuffle(VERB.open.slice());
   let oi = 0;
+  const nextOpen = () => openQ[oi++ % openQ.length];
   const units = inp.bullets.map(parseBullet);
   const out = [];
 
   for (let k = 0; k < units.length; k++) {
     const u = units[k];
     if (u.type === "verb" && inp.bereich === "betrieb") {
-      const useOpen = Math.random() < VERB_OPEN_PROB;
-      const op = useOpen ? openQ[oi++ % openQ.length] : null;
+      const head = Math.random() < 0.7 ? nextOpen() + " " + u.v + " ich" : "Ich " + u.v;
       const nxt = units[k + 1];
-      let t;
+      let mid = u.obj;
+      let pre = u.pre;
       if (nxt && nxt.type === "verb" && objKey(nxt.obj) === objKey(u.obj)) {
-        // zwei Verben mit gleichem Objekt -> "... und korrigierte sie."
-        t = (op ? op + " " + u.v + " ich " : "Ich " + u.v + " ") + u.obj + " und " + nxt.v + " " + pron(u.obj);
+        // zwei Verben mit gleichem Objekt -> "... und korrigierte sie"
+        mid = u.obj + " und " + nxt.v + " " + pron(u.obj) + (nxt.pre ? " " + nxt.pre : "");
         k++;
-      } else {
-        t = (op ? op + " " + u.v + " ich " : "Ich " + u.v + " ") + u.obj;
       }
-      out.push(clean(t));
+      const loc = pick(ex.ort, 0.4);
+      const art = pick(ex.art, 0.6);
+      const zweck = Math.random() < 0.5 ? pick(ex.zweck, 1) : pick(ex.tail, 0.3);
+      const parts = [head, mid, loc, art].filter(Boolean).join(" ");
+      out.push(clean(parts + (pre ? " " + pre : "") + (zweck ? ", " + zweck : "") + "."));
     } else if (u.type === "part" && inp.bereich === "betrieb") {
       const fr = VERB.frames[order[k % order.length] % VERB.frames.length];
       const useOpen = Math.random() < 0.6;
-      let t = useOpen ? openQ[oi++ % openQ.length] + " " + fr.o : fr.s;
+      const t = useOpen ? nextOpen() + " " + fr.o : fr.s;
       out.push(clean(t.replace(/\{n\}/g, u.obj).replace(/\{p\}/g, u.part)));
     } else {
       const fi = order[k % order.length];
@@ -214,7 +256,10 @@ function formulieren(inp) {
       const N = cap(n);
       const useOpen = inp.bereich === "betrieb" && fr.o && Math.random() < 0.55;
       let t = useOpen ? rnd(BET.open) + " " + fr.o : fr.s;
-      out.push(clean(t.replace(/\{n\}/g, n).replace(/\{N\}/g, N).replace(/\{F\}/g, F)));
+      t = t.replace(/\{n\}/g, n).replace(/\{N\}/g, N).replace(/\{F\}/g, F);
+      const tail = pick(inp.bereich === "bs" ? ex.tail : ex.tail, 0.6);
+      if (tail) t = t.replace(/\.$/, ", " + tail + ".");
+      out.push(clean(t));
     }
   }
 
