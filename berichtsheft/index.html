@@ -122,8 +122,7 @@ const BET = {
     { s: "Ich beschäftigte mich mit {n}.", o: "beschäftigte ich mich mit {n}." },
     { s: "Außerdem stand {n} auf dem Programm." },
     { s: "{N} wurde selbstständig durchgeführt." },
-    { s: "{N} erfolgte in Absprache mit meinem Ausbilder." },
-    { s: "Dabei ging es um {n}." },
+        { s: "Dabei ging es um {n}." },
     { s: "Auch {n} stand an diesem Tag an." }
   ],
   closers: ["Das hat gut geklappt.", "Ich habe mir dabei die Abläufe genauer angesehen.", "Dabei habe ich einiges dazugelernt.",
@@ -194,11 +193,10 @@ const pick = (a, p) => (Math.random() < p ? rnd(a) : "");
 const EXTRA = {
   betrieb: {
     ort: ["im Büro", "am Arbeitsplatz", "im Lager", "in der Werkstatt", "in der Abteilung", "im Betrieb", "in der Halle"],
-    art: ["sorgfältig", "genau nach Vorgabe", "selbstständig", "in Absprache mit meinem Ausbilder", "gemeinsam mit einem Kollegen",
-          "unter Anleitung eines Fachkollegen", "Schritt für Schritt", "möglichst zügig", "gewissenhaft und mit Blick auf Details",
+    art: ["sorgfältig", "genau nach Vorgabe", "selbstständig", "Schritt für Schritt", "möglichst zügig", "gewissenhaft und mit Blick auf Details",
           "so, wie es im Betrieb üblich ist", "zuerst grob und dann im Detail"],
     zweck: ["um die Unterlagen vollständig zu haben", "damit die weitere Bearbeitung reibungslos laufen konnte",
-            "um Fehler frühzeitig zu erkennen", "damit die Kollegen den Stand nachvollziehen konnten",
+            "um Fehler frühzeitig zu erkennen", "damit der Stand jederzeit nachvollziehbar blieb",
             "um den Ablauf sauber zu dokumentieren", "damit am Ende des Tages nichts offen blieb",
             "damit ich den nächsten Arbeitsschritt vorbereiten konnte"],
     tail: ["wobei ich einiges über die internen Abläufe lernte", "was mir einen guten Überblick über den Betrieb verschaffte",
