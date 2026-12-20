@@ -144,6 +144,35 @@ const BS = {
             "Das Thema war für mich gut verständlich.", "Einige Punkte muss ich noch nacharbeiten."]
 };
 
+// Präteritum (Erzählzeit) für Infinitive, die in den Stichpunkten vorkommen
+const IRR = {sein:"war",haben:"hatte",werden:"wurde",gehen:"ging",kommen:"kam",nehmen:"nahm",geben:"gab",
+  finden:"fand",bringen:"brachte",denken:"dachte",wissen:"wusste",helfen:"half",lesen:"las",sehen:"sah",
+  tragen:"trug",schreiben:"schrieb",bleiben:"blieb",fahren:"fuhr",laufen:"lief",halten:"hielt",stehen:"stand",
+  schließen:"schloss",beginnen:"begann",bekommen:"bekam",sprechen:"sprach",nennen:"nannte",einlegen:"legte ein",
+  einräumen:"räumte ein"};
+function praet(v) {
+  if (IRR[v]) return IRR[v];
+  let s = v.replace(/en$/, "").replace(/n$/, "");
+  const e = /([dt]|[^aeiouäöü][mn])$/.test(s) ? "e" : "";
+  return s + e + "te";
+}
+// Eingabe: "kontrollieren die Bestände auf Lücken" -> Verb + Objekt
+// Eingabe: "Waren verräumt" -> Objekt + Partizip
+// sonst: Nominalphrase
+function parseBullet(b) {
+  const c = b.replace(/[.;:,\s]+$/, "");
+  const w = c.split(/\s+/);
+  if (w.length >= 2 && /^[a-zäöüß]{3,}(en|ern|eln)$/.test(w[0]) && w[0] !== "waren")
+    return { type: "verb", v: praet(w[0]), obj: w.slice(1).join(" ") };
+  const last = w[w.length - 1];
+  if (w.length >= 2 && /^[a-zäöüß]/.test(last) && /(t|en|n)$/.test(last))
+    return { type: "part", obj: w.slice(0, -1).join(" "), part: last };
+  return { type: "noun", n: c };
+}
+const objKey = o => o.split(/\s+/).slice(0, 2).join(" ").toLowerCase();
+const pron = o => (/^das /i.test(o) ? "es" : /^der /i.test(o) ? "ihn" : "sie");
+const VERB_OPEN_PROB = 0.7;
+
 function formulieren(inp) {
   const cfg = inp.bereich === "bs" ? BS : BET;
   const key = i => inp.bereich + ":" + i;
@@ -152,32 +181,42 @@ function formulieren(inp) {
   const fresh = all.filter(i => !hist.includes(key(i)));
   const order = shuffle(fresh.length >= inp.bullets.length ? fresh : all.slice());
   const F = inp.bereich === "bs" ? (inp.fach ? "Im Fach " + inp.fach : "Im Unterricht") : "";
-  const out = [];
   const openQ = shuffle(VERB.open.slice());
   let oi = 0;
+  const units = inp.bullets.map(parseBullet);
+  const out = [];
 
-  inp.bullets.forEach((b, k) => {
-    const clean0 = b.replace(/[.;:,\s]+$/, "");
-    const vb = inp.bereich === "betrieb" ? splitVerb(clean0) : null;
-    let t;
-    if (vb) {
-      // Verbform: Perfekt mit "habe ich", mit Zeitangabe oder ohne
+  for (let k = 0; k < units.length; k++) {
+    const u = units[k];
+    if (u.type === "verb" && inp.bereich === "betrieb") {
+      const useOpen = Math.random() < VERB_OPEN_PROB;
+      const op = useOpen ? openQ[oi++ % openQ.length] : null;
+      const nxt = units[k + 1];
+      let t;
+      if (nxt && nxt.type === "verb" && objKey(nxt.obj) === objKey(u.obj)) {
+        // zwei Verben mit gleichem Objekt -> "... und korrigierte sie."
+        t = (op ? op + " " + u.v + " ich " : "Ich " + u.v + " ") + u.obj + " und " + nxt.v + " " + pron(u.obj);
+        k++;
+      } else {
+        t = (op ? op + " " + u.v + " ich " : "Ich " + u.v + " ") + u.obj;
+      }
+      out.push(clean(t));
+    } else if (u.type === "part" && inp.bereich === "betrieb") {
       const fr = VERB.frames[order[k % order.length] % VERB.frames.length];
       const useOpen = Math.random() < 0.6;
-      // Zeitangaben pro Eintrag nicht wiederholen
-      t = useOpen ? openQ[oi++ % openQ.length] + " " + fr.o : fr.s;
-      t = t.replace(/\{n\}/g, vb.obj).replace(/\{p\}/g, vb.part);
+      let t = useOpen ? openQ[oi++ % openQ.length] + " " + fr.o : fr.s;
+      out.push(clean(t.replace(/\{n\}/g, u.obj).replace(/\{p\}/g, u.part)));
     } else {
       const fi = order[k % order.length];
       const fr = cfg.frames[fi];
       hist.push(key(fi));
-      const N = cap(clean0);
+      const n = u.n || u.obj || "";
+      const N = cap(n);
       const useOpen = inp.bereich === "betrieb" && fr.o && Math.random() < 0.55;
-      t = useOpen ? rnd(BET.open) + " " + fr.o : fr.s;
-      t = t.replace(/\{n\}/g, clean0).replace(/\{N\}/g, N).replace(/\{F\}/g, F);
+      let t = useOpen ? rnd(BET.open) + " " + fr.o : fr.s;
+      out.push(clean(t.replace(/\{n\}/g, n).replace(/\{N\}/g, N).replace(/\{F\}/g, F)));
     }
-    out.push(clean(t));
-  });
+  }
 
   const pCloser = inp.stil === "ausfuehrlich" ? 0.8 : inp.stil === "knapp" ? 0 : 0.3;
   if (Math.random() < pCloser) out.push(rnd(cfg.closers));
