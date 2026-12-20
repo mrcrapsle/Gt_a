@@ -126,10 +126,13 @@ const BET = {
     { s: "Ich unterstützte bei {n}.", o: "unterstützte ich bei {n}." },
     { s: "Ich kümmerte mich um {n}.", o: "kümmerte ich mich um {n}." },
     { s: "Ich beschäftigte mich mit {n}.", o: "beschäftigte ich mich mit {n}." },
-    { s: "Außerdem stand {n} auf dem Programm." },
-    { s: "{N} wurde selbstständig durchgeführt." },
-        { s: "Dabei ging es um {n}." },
-    { s: "Auch {n} stand an diesem Tag an." }
+    { s: "Dabei ging es um {n}." },
+    { s: "Außerdem stand {n} auf dem Programm.", nom: true },
+    { s: "{N} wurde selbstständig durchgeführt.", nom: true },
+    { s: "{N} erfolgte zügig.", nom: true },
+    { s: "{N} gehörte zu den wichtigsten Punkten des Tages.", nom: true },
+    { s: "Auch {n} stand an diesem Tag an.", nom: true },
+    { s: "{N} war heute ein wichtiger Teil meiner Arbeit.", nom: true }
   ],
   closers: ["Ich habe mit meinem Ausbilder darüber gesprochen, ob das so in Ordnung war.", "Anschließend habe ich mit meinem Ausbilder besprochen, ob alles richtig war.", "Das hat gut geklappt.", "Ich habe mir dabei die Abläufe genauer angesehen.", "Dabei habe ich einiges dazugelernt.",
             "Das war eine gute Übung für den Ablauf."]
@@ -228,6 +231,7 @@ function formulieren(inp) {
   let oi = 0;
   const nextOpen = () => openQ[oi++ % openQ.length];
   const units = inp.bullets.map(parseBullet);
+  const usedHere = new Set();
   const out = [];
 
   for (let k = 0; k < units.length; k++) {
@@ -253,12 +257,20 @@ function formulieren(inp) {
       const t = useOpen ? nextOpen() + " " + fr.o : fr.s;
       out.push(clean(t.replace(/\{n\}/g, u.obj).replace(/\{p\}/g, u.part)));
     } else {
-      const fi = order[k % order.length];
+      const raw = u.n || u.obj || "";
+      const hasArt = /^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines)\s/i.test(raw);
+      // mit Artikel nur Nominativ-Bausteine, damit Fälle stimmen
+      const pool = all.filter(i => !hasArt || cfg.frames[i].nom);
+      const free = pool.filter(i => !usedHere.has(i));
+      const fresh2 = free.filter(i => !hist.includes(key(i)));
+      const choices = fresh2.length ? fresh2 : (free.length ? free : pool);
+      const fi = shuffle(choices.slice())[0];
+      usedHere.add(fi);
+      const n = hasArt ? raw.charAt(0).toLowerCase() + raw.slice(1) : raw;
       const fr = cfg.frames[fi];
       hist.push(key(fi));
-      const n = u.n || u.obj || "";
       const N = cap(n);
-      const useOpen = inp.bereich === "betrieb" && fr.o && Math.random() < 0.55;
+      const useOpen = inp.bereich === "betrieb" && fr.o && !hasArt && Math.random() < 0.55;
       let t = useOpen ? rnd(BET.open) + " " + fr.o : fr.s;
       t = t.replace(/\{n\}/g, n).replace(/\{N\}/g, N).replace(/\{F\}/g, F);
       const tail = pick(inp.bereich === "bs" ? ex.tail : ex.tail, 0.6);
@@ -367,22 +379,22 @@ $("#btnExport").onclick = () => {
 // Vorschläge zum Anklicken (Tätigkeiten im Einzelhandel, Ausbildungsbetrieb)
 const PALETTE = {
   betrieb: [
-    ["Warenannahme und Lager", ["annehmen die Lieferung", "kontrollieren den Lieferschein", "einlagern die Ware im Lager",
-      "prüfen das Mindesthaltbarkeitsdatum", "sortieren die Ware nach Lagerplatz", "kontrollieren die Verpackung der Ware"]],
-    ["Präsentation und Verkaufsfläche", ["einräumen die Waren ins Regal", "auffüllen die Regale", "auszeichnen die Ware mit Preisschildern",
-      "aufbauen die Wochenaktion", "pflegen die Warenpräsentation", "ausrichten die Ware im Regal", "umräumen die Zweitplatzierung"]],
-    ["Kasse und Kundschaft", ["bedienen die Kundschaft an der Kasse", "beraten die Kundschaft zu Produkten", "kassieren die Einkäufe",
-      "abrechnen die Kasse", "annehmen das Leergut", "bearbeiten die Reklamation", "suchen Produkte für die Kundschaft im Markt"]],
-    ["Bestand und Bestellung", ["kontrollieren die Bestände", "korrigieren die Bestände", "nachbestellen die fehlenden Artikel",
-      "durchführen die Inventur", "erfassen die Bestände im Warenwirtschaftssystem", "prüfen die Bestellvorschläge"]],
-    ["Frische und Hygiene", ["kontrollieren die Kühlkette", "entsorgen die abgelaufene Ware", "reinigen die Kühlregale",
-      "prüfen die Frischware", "kontrollieren die Hygienevorschriften"]],
-    ["Ausbildung und Betrieb", ["teilnehmen an der Schulung", "kennenlernen das Warenwirtschaftssystem", "erklären die Abläufe einem Kollegen",
-      "dokumentieren die Tätigkeiten im Berichtsheft"]]
+    ["Warenannahme und Lager", ["Die Annahme der Lieferung", "Die Kontrolle des Lieferscheins", "Die Einlagerung der Ware im Lager",
+      "Die Prüfung des Mindesthaltbarkeitsdatums", "Die Sortierung der Ware nach Lagerplatz", "Die Kontrolle der Warenverpackung"]],
+    ["Präsentation und Verkaufsfläche", ["Das Einräumen der Ware ins Regal", "Das Auffüllen der Regale", "Das Auszeichnen der Ware mit Preisschildern",
+      "Der Aufbau der Wochenaktion", "Die Pflege der Warenpräsentation", "Das Ausrichten der Ware im Regal", "Der Umbau der Zweitplatzierung"]],
+    ["Kasse und Kundschaft", ["Die Bedienung der Kundschaft an der Kasse", "Die Beratung der Kundschaft zu Produkten", "Das Kassieren der Einkäufe",
+      "Die Kassenabrechnung", "Die Rücknahme des Leerguts", "Die Bearbeitung einer Reklamation", "Die Unterstützung der Kundschaft bei der Produktsuche"]],
+    ["Bestand und Bestellung", ["Die Kontrolle der Bestände", "Die Korrektur der Bestände", "Die Nachbestellung der fehlenden Artikel",
+      "Die Durchführung der Inventur", "Die Erfassung der Bestände im Warenwirtschaftssystem", "Die Prüfung der Bestellvorschläge"]],
+    ["Frische und Hygiene", ["Die Kontrolle der Kühlkette", "Die Entsorgung abgelaufener Ware", "Die Reinigung der Kühlregale",
+      "Die Prüfung der Frischware", "Die Kontrolle der Hygienevorschriften"]],
+    ["Ausbildung und Betrieb", ["Die Teilnahme an einer Schulung", "Die Einarbeitung in das Warenwirtschaftssystem",
+      "Die Dokumentation der Tätigkeiten im Berichtsheft"]]
   ],
   bs: [
-    ["Berufsschule", ["Kaufvertrag", "Rechtsfähigkeit der Personen", "Kaufmännische Buchungssätze", "Werbung und Verkaufsförderung",
-      "Warenwirtschaft und Bestandsführung", "Marketing im Einzelhandel", "Steuern beim Einkauf"]]
+    ["Berufsschule", ["Kaufvertrag", "Rechtsfähigkeit der Personen", "Buchungssätze in der Buchführung", "Werbung und Verkaufsförderung",
+      "Warenwirtschaft und Bestandsführung", "Marketing im Einzelhandel", "Vorsteuer beim Einkauf"]]
   ]
 };
 
