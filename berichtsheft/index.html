@@ -93,6 +93,25 @@ const fmtDate = s => { const [y, m, d] = s.split("-"); return `${d}.${m}.${y}`; 
 const label = b => (b === "bs" ? "Berufsschule" : "Betrieb");
 
 // Bausteine: {s} = Satz mit Subjekt vorne, {o} = Variante, die nach einer Zeitangabe steht (Verb an Position 2)
+// Stichpunkt in Verbform ("Waren verräumt", "Schilder bearbeitet") -> Objekt + Partizip.
+// Nur wenn das letzte Wort klein geschrieben ist und auf t/en/n endet, gilt es als Partizip.
+const splitVerb = b => {
+  const w = b.split(/\s+/);
+  const p = w[w.length - 1];
+  return (w.length >= 2 && /^[a-zäöüß]/.test(p) && /(t|en|n)$/.test(p))
+    ? { obj: w.slice(0, -1).join(" "), part: p } : null;
+};
+
+const VERB = {
+  open: ["Am Vormittag", "Am Nachmittag", "Zwischendurch", "Gegen Mittag", "Im Laufe des Tages",
+         "Anschließend", "Im weiteren Verlauf", "Zum Abschluss des Tages"],
+  frames: [
+    { s: "Ich habe {n} {p}.", o: "habe ich {n} {p}." },
+    { s: "Außerdem habe ich {n} {p}.", o: "habe ich außerdem {n} {p}." },
+    { s: "Zusätzlich habe ich {n} {p}.", o: "habe ich zusätzlich {n} {p}." }
+  ]
+};
+
 const BET = {
   open: ["Am heutigen Tag", "Am Vormittag", "Am Nachmittag", "Zu Beginn der Schicht", "Im Laufe des Tages",
          "Im weiteren Verlauf", "Zwischendurch", "Gegen Mittag", "Zum Abschluss des Tages"],
@@ -101,17 +120,14 @@ const BET = {
     { s: "Ich unterstützte bei {n}.", o: "unterstützte ich bei {n}." },
     { s: "Ich kümmerte mich um {n}.", o: "kümmerte ich mich um {n}." },
     { s: "Ich beschäftigte mich mit {n}.", o: "beschäftigte ich mich mit {n}." },
-    { s: "Ich war in {n} eingebunden.", o: "war ich in {n} eingebunden." },
     { s: "Außerdem stand {n} auf dem Programm." },
     { s: "{N} wurde selbstständig durchgeführt." },
     { s: "{N} erfolgte in Absprache mit meinem Ausbilder." },
     { s: "Dabei ging es um {n}." },
-    { s: "{N} gehörte zu meinen Aufgaben an diesem Tag." },
-    { s: "Auch {n} war Teil des Tages." }
+    { s: "Auch {n} stand an diesem Tag an." }
   ],
-  closers: ["Dadurch konnte ich den Ablauf besser nachvollziehen.", "Das hat mein Verständnis für die Abläufe vertieft.",
-            "Dabei habe ich einiges dazugelernt.", "So konnte ich das Gelernte direkt anwenden.",
-            "Ich konnte dabei meine Kenntnisse weiter festigen."]
+  closers: ["Das hat gut geklappt.", "Die Aufgaben waren gut machbar.", "Dabei habe ich einiges dazugelernt.",
+            "Das war eine gute Übung für den Ablauf."]
 };
 
 const BS = {
@@ -137,16 +153,29 @@ function formulieren(inp) {
   const order = shuffle(fresh.length >= inp.bullets.length ? fresh : all.slice());
   const F = inp.bereich === "bs" ? (inp.fach ? "Im Fach " + inp.fach : "Im Unterricht") : "";
   const out = [];
+  const openQ = shuffle(VERB.open.slice());
+  let oi = 0;
 
   inp.bullets.forEach((b, k) => {
-    const fi = order[k % order.length];
-    const fr = cfg.frames[fi];
-    hist.push(key(fi));
-    const n = b.replace(/[.;:,\s]+$/, "");
-    const N = cap(n);
-    const useOpen = inp.bereich === "betrieb" && fr.o && Math.random() < 0.55;
-    let t = useOpen ? rnd(BET.open) + " " + fr.o : fr.s;
-    t = t.replace(/\{n\}/g, n).replace(/\{N\}/g, N).replace(/\{F\}/g, F);
+    const clean0 = b.replace(/[.;:,\s]+$/, "");
+    const vb = inp.bereich === "betrieb" ? splitVerb(clean0) : null;
+    let t;
+    if (vb) {
+      // Verbform: Perfekt mit "habe ich", mit Zeitangabe oder ohne
+      const fr = VERB.frames[order[k % order.length] % VERB.frames.length];
+      const useOpen = Math.random() < 0.6;
+      // Zeitangaben pro Eintrag nicht wiederholen
+      t = useOpen ? openQ[oi++ % openQ.length] + " " + fr.o : fr.s;
+      t = t.replace(/\{n\}/g, vb.obj).replace(/\{p\}/g, vb.part);
+    } else {
+      const fi = order[k % order.length];
+      const fr = cfg.frames[fi];
+      hist.push(key(fi));
+      const N = cap(clean0);
+      const useOpen = inp.bereich === "betrieb" && fr.o && Math.random() < 0.55;
+      t = useOpen ? rnd(BET.open) + " " + fr.o : fr.s;
+      t = t.replace(/\{n\}/g, clean0).replace(/\{N\}/g, N).replace(/\{F\}/g, F);
+    }
     out.push(clean(t));
   });
 
