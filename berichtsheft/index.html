@@ -193,7 +193,7 @@ const pick = (a, p) => (Math.random() < p ? rnd(a) : "");
 // Zusätze, damit die Sätze länger und lebendiger werden
 const EXTRA = {
   betrieb: {
-    ort: ["im Büro", "am Arbeitsplatz", "im Lager", "in der Werkstatt", "an der Kasse", "im Verkaufsraum", "am Empfang", "in der Halle"],
+    ort: ["im Büro", "am Arbeitsplatz", "im Lager", "in der Werkstatt", "in der Abteilung", "im Betrieb", "in der Halle"],
     art: ["sorgfältig", "genau nach Vorgabe", "selbstständig", "in Absprache mit meinem Ausbilder", "gemeinsam mit einem Kollegen",
           "unter Anleitung eines Fachkollegen", "Schritt für Schritt", "möglichst zügig", "gewissenhaft und mit Blick auf Details",
           "so, wie es im Betrieb üblich ist", "zuerst grob und dann im Detail"],
@@ -201,9 +201,9 @@ const EXTRA = {
             "um Fehler frühzeitig zu erkennen", "damit die Kollegen den Stand nachvollziehen konnten",
             "um den Ablauf sauber zu dokumentieren", "damit am Ende des Tages nichts offen blieb",
             "damit ich den nächsten Arbeitsschritt vorbereiten konnte"],
-    tail: ["wobei ich auf die Vorgaben des Kunden achtete", "wobei ich einiges über die Abläufe lernte",
-           "was mir einen guten Überblick verschaffte", "wobei ich mich zunächst an der Vorlage orientierte",
-           "sodass ich die Schritte gut nachvollziehen konnte", "wobei mein Ausbilder mir einige Tipps gab"]
+    tail: ["wobei ich einiges über die internen Abläufe lernte", "was mir einen guten Überblick über den Betrieb verschaffte",
+           "wobei ich mich zunächst an der Vorlage orientierte", "sodass ich die Schritte im Betrieb gut nachvollziehen konnte",
+           "wobei ich auf die Vorgaben meines Ausbilders achtete", "wobei ich die Arbeitsweise der Abteilung genauer kennenlernte"]
   },
   bs: {
     tail: ["wobei wir vor allem Praxisbeispiele aus dem Betrieb durchgingen", "wobei wir die wichtigsten Begriffe gemeinsam wiederholten",
