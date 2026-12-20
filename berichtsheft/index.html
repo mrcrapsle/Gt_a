@@ -25,6 +25,11 @@ button.danger{background:#fff;color:#a33;border-color:#c99}
 .entry h3{margin:0 0 4px;font-size:1rem}
 .hint{color:var(--mut);font-size:.85rem;margin-top:6px}
 [hidden]{display:none!important}
+.chips{margin-top:8px}
+.chipgrp{margin:10px 0 4px;font-size:.85rem;font-weight:600;color:var(--mut)}
+.chip{display:inline-block;margin:3px 4px 3px 0;padding:5px 10px;border:1px solid var(--line);border-radius:16px;background:#fff;color:var(--ink);font-size:.88rem;cursor:pointer}
+.chip:hover{border-color:var(--acc)}
+.chip.used{background:#eef3f8;color:var(--mut);border-color:#c9d6e3}
 </style>
 </head>
 <body>
@@ -57,6 +62,7 @@ button.danger{background:#fff;color:#a33;border-color:#c99}
     <label for="stichpunkte">Stichpunkte (eine Tätigkeit pro Zeile)</label>
     <textarea id="stichpunkte" placeholder="Montage der Getriebeeinheit&#10;Kundenberatung zu Tarifen&#10;Prüfung der Schweißnähte"></textarea>
     <div class="hint">Am besten als Nominalphrase schreiben, wie in den Beispielen. Die Sätze sind Vorschläge: bitte kurz prüfen und an deine Tätigkeit anpassen.</div>
+    <div class="chips" id="chips"></div>
     <div class="btns"><button id="btnGo">Formulieren</button></div>
   </section>
 
@@ -357,7 +363,59 @@ $("#btnExport").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+
+// Vorschläge zum Anklicken (Tätigkeiten im Einzelhandel, Ausbildungsbetrieb)
+const PALETTE = {
+  betrieb: [
+    ["Warenannahme und Lager", ["annehmen die Lieferung", "kontrollieren den Lieferschein", "einlagern die Ware im Lager",
+      "prüfen das Mindesthaltbarkeitsdatum", "sortieren die Ware nach Lagerplatz", "kontrollieren die Verpackung der Ware"]],
+    ["Präsentation und Verkaufsfläche", ["einräumen die Waren ins Regal", "auffüllen die Regale", "auszeichnen die Ware mit Preisschildern",
+      "aufbauen die Wochenaktion", "pflegen die Warenpräsentation", "ausrichten die Ware im Regal", "umräumen die Zweitplatzierung"]],
+    ["Kasse und Kundschaft", ["bedienen die Kundschaft an der Kasse", "beraten die Kundschaft zu Produkten", "kassieren die Einkäufe",
+      "abrechnen die Kasse", "annehmen das Leergut", "bearbeiten die Reklamation", "suchen Produkte für die Kundschaft im Markt"]],
+    ["Bestand und Bestellung", ["kontrollieren die Bestände", "korrigieren die Bestände", "nachbestellen die fehlenden Artikel",
+      "durchführen die Inventur", "erfassen die Bestände im Warenwirtschaftssystem", "prüfen die Bestellvorschläge"]],
+    ["Frische und Hygiene", ["kontrollieren die Kühlkette", "entsorgen die abgelaufene Ware", "reinigen die Kühlregale",
+      "prüfen die Frischware", "kontrollieren die Hygienevorschriften"]],
+    ["Ausbildung und Betrieb", ["teilnehmen an der Schulung", "kennenlernen das Warenwirtschaftssystem", "erklären die Abläufe einem Kollegen",
+      "dokumentieren die Tätigkeiten im Berichtsheft"]]
+  ],
+  bs: [
+    ["Berufsschule", ["Kaufvertrag", "Rechtsfähigkeit der Personen", "Kaufmännische Buchungssätze", "Werbung und Verkaufsförderung",
+      "Warenwirtschaft und Bestandsführung", "Marketing im Einzelhandel", "Steuern beim Einkauf"]]
+  ]
+};
+
+function renderChips() {
+  const box = $("#chips");
+  const mode = $("#bereich").value === "bs" ? "bs" : "betrieb";
+  box.innerHTML = "";
+  const present = new Set($("#stichpunkte").value.split("\n").map(x => x.trim()));
+  PALETTE[mode].forEach(([title, items]) => {
+    const g = document.createElement("div");
+    g.className = "chipgrp";
+    g.textContent = title;
+    box.append(g);
+    items.forEach(text => {
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "chip" + (present.has(text) ? " used" : "");
+      c.textContent = text;
+      c.onclick = () => {
+        const ta = $("#stichpunkte");
+        const lines = ta.value.split("\n").map(x => x.trim()).filter(Boolean);
+        if (!lines.includes(text)) lines.push(text);
+        ta.value = lines.join("\n") + "\n";
+        renderChips();
+      };
+      box.append(c);
+    });
+  });
+}
+
 renderList();
+renderChips();
+$("#bereich").addEventListener("change", renderChips);
 </script>
 </body>
 </html>
