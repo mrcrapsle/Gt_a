@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-19T10:45:34.804Z",
+  "generatedAt": "2026-12-20T10:48:53.007Z",
   "note": "Automatisch gesammelt. Nichts davon ist im Spiel bestätigt. Quellen sind größtenteils Englisch.",
   "sources": [
     {
       "name": "GTABase (DE, Karte)",
       "url": "https://www.gtabase.com/de/gta-6/karte/",
       "error": null,
-      "found": 0
+      "found": 1
     },
     {
       "name": "Beebom (Geld-Spots)",
@@ -16,6 +16,15 @@
     }
   ],
   "candidates": [
+    {
+      "id": "cand-Y29sbGVjdGlibGUg",
+      "text": "Collectible numbers are sorted from south to north, so it is a route that would make sense to follow when collecting them.",
+      "context": "Erkunde unsere vollständige GTA 6 Datenbank",
+      "source": "GTABase (DE, Karte)",
+      "sourceUrl": "https://www.gtabase.com/de/gta-6/karte/",
+      "language": "en",
+      "status": "ungeprüft"
+    },
     {
       "id": "cand-ZW5jb3VudGVycyBy",
       "text": "Encounters reward you with an average duffel bag containing $1,280 worth of illegal products .",
