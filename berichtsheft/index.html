@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Berichtsheft-Formulierer</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mut:#6b6a65;--acc:#2f5d8a;--line:#dedbd3}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:780px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 20px;font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:18px}
+label{display:block;font-weight:600;font-size:.9rem;margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:inherit}
+textarea{min-height:120px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button{font:inherit;padding:9px 14px;border-radius:7px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:#fff;color:var(--acc)}
+button.danger{background:#fff;color:#a33;border-color:#c99}
+.out{background:#fcfcfb;margin-top:6px}
+.entry h3{margin:0 0 4px;font-size:1rem}
+.hint{color:var(--mut);font-size:.85rem;margin-top:6px}
+[hidden]{display:none!important}
+.chips{margin-top:8px}
+.chipgrp{margin:10px 0 4px;font-size:.85rem;font-weight:600;color:var(--mut)}
+.chip{display:inline-block;margin:3px 4px 3px 0;padding:5px 10px;border:1px solid var(--line);border-radius:16px;background:#fff;color:var(--ink);font-size:.88rem;cursor:pointer}
+.chip:hover{border-color:var(--acc)}
+.chip.used{background:#eef3f8;color:var(--mut);border-color:#c9d6e3}
+</style>
+</head>
+<body>
+<main>
+  <h1>Berichtsheft-Formulierer</h1>
+  <p class="sub">Stichpunkte rein, ausformulierte Sätze raus. Jede Formulierung wird neu aus Bausteinen zusammengesetzt.</p>
+
+  <section class="card">
+    <div class="row">
+      <div><label for="datum">Datum</label><input type="date" id="datum"></div>
+      <div><label for="woche">Woche / Nr. (optional)</label><input id="woche" placeholder="z. B. Woche 12"></div>
+    </div>
+    <div class="row">
+      <div><label for="bereich">Bereich</label>
+        <select id="bereich">
+          <option value="betrieb">Ausbildungsbetrieb</option>
+          <option value="bs">Berufsschule</option>
+        </select></div>
+      <div><label for="stil">Stil</label>
+        <select id="stil">
+          <option value="abwechslungsreich">Abwechslungsreich</option>
+          <option value="knapp">Knapp</option>
+          <option value="ausfuehrlich">Ausführlich</option>
+        </select></div>
+    </div>
+    <div id="fachWrap" hidden>
+      <label for="fach">Fach</label>
+      <input id="fach" placeholder="z. B. Wirtschaft und Sozialkunde">
+    </div>
+    <label for="stichpunkte">Stichpunkte (eine Tätigkeit pro Zeile)</label>
+    <textarea id="stichpunkte" placeholder="Montage der Getriebeeinheit&#10;Kundenberatung zu Tarifen&#10;Prüfung der Schweißnähte"></textarea>
+    <div class="hint">Am besten als Nominalphrase schreiben, wie in den Beispielen. Die Sätze sind Vorschläge: bitte kurz prüfen und an deine Tätigkeit anpassen.</div>
+    <div class="chips" id="chips"></div>
+    <div class="btns"><button id="btnGo">Formulieren</button></div>
+  </section>
+
+  <section class="card" id="resultCard" hidden>
+    <label for="out">Ergebnis (direkt editierbar)</label>
+    <textarea id="out" class="out"></textarea>
+    <div class="btns">
+      <button class="ghost" id="btnRe">Neu formulieren</button>
+      <button class="ghost" id="btnCopy">Kopieren</button>
+      <button id="btnSave">Im Berichtsheft speichern</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <strong>Gespeicherte Einträge <span id="cnt" class="hint"></span></strong>
+      <button class="ghost" id="btnExport">Als Textdatei exportieren</button>
+    </div>
+    <div id="list"></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const KEY = "berichtsheft.entries.v1", HKEY = "berichtsheft.hist.v1";
+
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const store = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const clean = s => s.replace(/\s{2,}/g, " ").replace(/\s+([.,])/g, "$1").trim();
+const fmtDate = s => { const [y, m, d] = s.split("-"); return `${d}.${m}.${y}`; };
+const label = b => (b === "bs" ? "Berufsschule" : "Betrieb");
+
+// Bausteine: {s} = Satz mit Subjekt vorne, {o} = Variante, die nach einer Zeitangabe steht (Verb an Position 2)
+// Stichpunkt in Verbform ("Waren verräumt", "Schilder bearbeitet") -> Objekt + Partizip.
+// Nur wenn das letzte Wort klein geschrieben ist und auf t/en/n endet, gilt es als Partizip.
+const splitVerb = b => {
+  const w = b.split(/\s+/);
+  const p = w[w.length - 1];
+  return (w.length >= 2 && /^[a-zäöüß]/.test(p) && /(t|en|n)$/.test(p))
+    ? { obj: w.slice(0, -1).join(" "), part: p } : null;
+};
+
+const VERB = {
+  open: ["Am Vormittag", "Am Nachmittag", "Zwischendurch", "Gegen Mittag", "Im Laufe des Tages",
+         "Anschließend", "Im weiteren Verlauf", "Zum Abschluss des Tages"],
+  frames: [
+    { s: "Ich habe {n} {p}.", o: "habe ich {n} {p}." },
+    { s: "Außerdem habe ich {n} {p}.", o: "habe ich außerdem {n} {p}." },
+    { s: "Zusätzlich habe ich {n} {p}.", o: "habe ich zusätzlich {n} {p}." }
+  ]
+};
+
+const BET = {
+  open: ["Am heutigen Tag", "Am Vormittag", "Am Nachmittag", "Zu Beginn der Schicht", "Im Laufe des Tages",
+         "Im weiteren Verlauf", "Zwischendurch", "Gegen Mittag", "Zum Abschluss des Tages"],
+  frames: [
+    { s: "Ich arbeitete an {n}.", o: "arbeitete ich an {n}." },
+    { s: "Ich unterstützte bei {n}.", o: "unterstützte ich bei {n}." },
+    { s: "Ich kümmerte mich um {n}.", o: "kümmerte ich mich um {n}." },
+    { s: "Ich beschäftigte mich mit {n}.", o: "beschäftigte ich mich mit {n}." },
+    { s: "Dabei ging es um {n}." },
+    { s: "Außerdem stand {n} auf dem Programm.", nom: true },
+    { s: "{N} wurde selbstständig durchgeführt.", nom: true },
+    { s: "{N} erfolgte zügig.", nom: true },
+    { s: "{N} gehörte zu den wichtigsten Punkten des Tages.", nom: true },
+    { s: "Auch {n} stand an diesem Tag an.", nom: true },
+    { s: "{N} war heute ein wichtiger Teil meiner Arbeit.", nom: true }
+  ],
+  closers: ["Ich habe mit meinem Ausbilder darüber gesprochen, ob das so in Ordnung war.", "Anschließend habe ich mit meinem Ausbilder besprochen, ob alles richtig war.", "Das hat gut geklappt.", "Ich habe mir dabei die Abläufe genauer angesehen.", "Dabei habe ich einiges dazugelernt.",
+            "Das war eine gute Übung für den Ablauf."]
+};
+
+const BS = {
+  frames: [
+    { s: "{F} ging es um {n}." },
+    { s: "{F} wurde {n} behandelt." },
+    { s: "{F} stand {n} auf dem Plan." },
+    { s: "{N} war ein wichtiger Punkt im Unterricht." },
+    { s: "Wir haben {n} besprochen." },
+    { s: "{F} haben wir uns mit {n} beschäftigt." },
+    { s: "Inhaltlich lag der Schwerpunkt auf {n}." }
+  ],
+  closers: ["Die Inhalte konnte ich gut nachvollziehen.", "Ich habe mir die wichtigsten Punkte notiert.",
+            "Das Thema war für mich gut verständlich.", "Einige Punkte muss ich noch nacharbeiten."]
+};
+
+// Präteritum (Erzählzeit)
+const IRR = {sein:"war",haben:"hatte",werden:"wurde",gehen:"ging",kommen:"kam",nehmen:"nahm",geben:"gab",
+  finden:"fand",bringen:"brachte",denken:"dachte",wissen:"wusste",helfen:"half",lesen:"las",sehen:"sah",
+  tragen:"trug",schreiben:"schrieb",bleiben:"blieb",fahren:"fuhr",laufen:"lief",halten:"hielt",stehen:"stand",
+  schließen:"schloss",beginnen:"begann",bekommen:"bekam",sprechen:"sprach",nennen:"nannte",
+  fangen:"fing",rufen:"rief",treffen:"traf",messen:"maß",essen:"aß",legen:"legte",sitzen:"saß",ziehen:"zog",
+  schieben:"schob",biegen:"bog",heben:"hob",brechen:"brach",stechen:"stach",wiegen:"wog",verbinden:"verband",anerkennen:"anerkannte"};
+function praet(v) {
+  if (IRR[v]) return IRR[v];
+  const s = /(eln|ern)$/.test(v) ? v.slice(0, -1) : v.replace(/en$/, "");
+  const e = /([dt]|[^aeiouäöü][mn])$/.test(s) ? "e" : "";
+  return s + e + "te";
+}
+// Trennbare Vorsilben: "abheften" -> "heftete ab"
+const SEP = ["zurück","zusammen","durch","mitt","ab","an","auf","aus","bei","ein","fest","her","hin","hoch",
+  "los","mit","nach","vor","weg","zu","dar","um","frei","teil","statt","fort","hinzu","heim"].sort((a, b) => b.length - a.length);
+const SEP_EXC = ["durchsuchen","umfassen","umgehen","anerkennen","übersetzen","durchdringen"];
+function verbForms(inf) {
+  if (!SEP_EXC.includes(inf)) {
+    for (const p of SEP) {
+      const rest = inf.slice(p.length);
+      if (inf.startsWith(p) && /^[a-zäöüß]{3,}(en|ern|eln)$/.test(rest) && rest.length >= 4 && p !== "mitt")
+        return { pre: p, v: praet(rest) };
+    }
+  }
+  return { pre: "", v: praet(inf) };
+}
+// Eingabe: "kontrollieren die Bestände auf Lücken" -> Verb + Objekt
+// Eingabe: "Waren verräumt" -> Objekt + Partizip
+// sonst: Nominalphrase
+function parseBullet(b) {
+  const c = b.replace(/[.;:,\s]+$/, "");
+  const w = c.split(/\s+/);
+  if (w.length >= 2 && /^[a-zäöüß]{3,}(en|ern|eln)$/.test(w[0]) && w[0] !== "waren") {
+    const f = verbForms(w[0]);
+    return { type: "verb", v: f.v, pre: f.pre, obj: w.slice(1).join(" ") };
+  }
+  const last = w[w.length - 1];
+  if (w.length >= 2 && /^[a-zäöüß]/.test(last) && /(t|en|n)$/.test(last))
+    return { type: "part", obj: w.slice(0, -1).join(" "), part: last };
+  return { type: "noun", n: c };
+}
+const objKey = o => o.split(/\s+/).slice(0, 2).join(" ").toLowerCase();
+const pron = o => (/^das /i.test(o) ? "es" : /^der /i.test(o) ? "ihn" : "sie");
+const pick = (a, p) => (Math.random() < p ? rnd(a) : "");
+
+// Zusätze, damit die Sätze länger und lebendiger werden
+const EXTRA = {
+  betrieb: {
+    ort: ["im Büro", "am Arbeitsplatz", "im Lager", "in der Werkstatt", "in der Abteilung", "im Betrieb", "in der Halle"],
+    art: ["sorgfältig", "genau nach Vorgabe", "selbstständig", "Schritt für Schritt", "möglichst zügig", "gewissenhaft und mit Blick auf Details",
+          "so, wie es im Betrieb üblich ist", "zuerst grob und dann im Detail"],
+    zweck: ["um die Unterlagen vollständig zu haben", "damit die weitere Bearbeitung reibungslos laufen konnte",
+            "um Fehler frühzeitig zu erkennen", "damit der Stand jederzeit nachvollziehbar blieb",
+            "um den Ablauf sauber zu dokumentieren", "damit am Ende des Tages nichts offen blieb",
+            "damit ich den nächsten Arbeitsschritt vorbereiten konnte"],
+    tail: ["wobei ich einiges über die internen Abläufe lernte", "was mir einen guten Überblick über den Betrieb verschaffte",
+           "wobei ich mich zunächst an der Vorlage orientierte", "sodass ich die Schritte im Betrieb gut nachvollziehen konnte",
+           "wobei ich die Arbeitsweise der Abteilung genauer kennenlernte"]
+  },
+  bs: {
+    tail: ["wobei wir vor allem Praxisbeispiele aus dem Betrieb durchgingen", "wobei wir die wichtigsten Begriffe gemeinsam wiederholten",
+           "wobei sich einige Punkte aus dem letzten Unterricht wiederholten", "wobei ich mir zu den Beispielen Notizen machte"]
+  }
+};
+
+function formulieren(inp) {
+  const cfg = inp.bereich === "bs" ? BS : BET;
+  const ex = EXTRA[inp.bereich];
+  const key = i => inp.bereich + ":" + i;
+  const hist = load(HKEY, []);
+  const all = cfg.frames.map((_, i) => i);
+  const fresh = all.filter(i => !hist.includes(key(i)));
+  const order = shuffle(fresh.length >= inp.bullets.length ? fresh : all.slice());
+  const F = inp.bereich === "bs" ? (inp.fach ? "Im Fach " + inp.fach : "Im Unterricht") : "";
+  const openQ = shuffle(VERB.open.slice());
+  let oi = 0;
+  const nextOpen = () => openQ[oi++ % openQ.length];
+  const units = inp.bullets.map(parseBullet);
+  const usedHere = new Set();
+  const out = [];
+
+  for (let k = 0; k < units.length; k++) {
+    const u = units[k];
+    if (u.type === "verb" && inp.bereich === "betrieb") {
+      const head = Math.random() < 0.7 ? nextOpen() + " " + u.v + " ich" : "Ich " + u.v;
+      const nxt = units[k + 1];
+      let mid = u.obj;
+      let pre = u.pre;
+      if (nxt && nxt.type === "verb" && objKey(nxt.obj) === objKey(u.obj)) {
+        // zwei Verben mit gleichem Objekt -> "... und korrigierte sie"
+        mid = u.obj + " und " + nxt.v + " " + pron(u.obj) + (nxt.pre ? " " + nxt.pre : "");
+        k++;
+      }
+      const loc = pick(ex.ort, 0.4);
+      const art = pick(ex.art, 0.6);
+      const zweck = Math.random() < 0.5 ? pick(ex.zweck, 1) : pick(ex.tail, 0.3);
+      const parts = [head, mid, loc, art].filter(Boolean).join(" ");
+      out.push(clean(parts + (pre ? " " + pre : "") + (zweck ? ", " + zweck : "") + "."));
+    } else if (u.type === "part" && inp.bereich === "betrieb") {
+      const fr = VERB.frames[order[k % order.length] % VERB.frames.length];
+      const useOpen = Math.random() < 0.6;
+      const t = useOpen ? nextOpen() + " " + fr.o : fr.s;
+      out.push(clean(t.replace(/\{n\}/g, u.obj).replace(/\{p\}/g, u.part)));
+    } else {
+      const raw = u.n || u.obj || "";
+      const hasArt = /^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines)\s/i.test(raw);
+      // mit Artikel nur Nominativ-Bausteine, damit Fälle stimmen
+      const pool = all.filter(i => !hasArt || cfg.frames[i].nom);
+      const free = pool.filter(i => !usedHere.has(i));
+      const fresh2 = free.filter(i => !hist.includes(key(i)));
+      const choices = fresh2.length ? fresh2 : (free.length ? free : pool);
+      const fi = shuffle(choices.slice())[0];
+      usedHere.add(fi);
+      const n = hasArt ? raw.charAt(0).toLowerCase() + raw.slice(1) : raw;
+      const fr = cfg.frames[fi];
+      hist.push(key(fi));
+      const N = cap(n);
+      const useOpen = inp.bereich === "betrieb" && fr.o && !hasArt && Math.random() < 0.55;
+      let t = useOpen ? rnd(BET.open) + " " + fr.o : fr.s;
+      t = t.replace(/\{n\}/g, n).replace(/\{N\}/g, N).replace(/\{F\}/g, F);
+      const tail = pick(inp.bereich === "bs" ? ex.tail : ex.tail, 0.6);
+      if (tail) t = t.replace(/\.$/, ", " + tail + ".");
+      out.push(clean(t));
+    }
+  }
+
+  const pCloser = inp.stil === "ausfuehrlich" ? 0.8 : inp.stil === "knapp" ? 0 : 0.3;
+  if (Math.random() < pCloser) out.push(rnd(cfg.closers));
+  store(HKEY, hist.slice(-80));
+  return out.map(s => (s.endsWith(".") ? s : s + ".")).join(" ");
+}
+
+let entries = load(KEY, []);
+let last = null;
+const persist = () => store(KEY, entries);
+
+function currentInput() {
+  return {
+    datum: $("#datum").value,
+    woche: $("#woche").value.trim(),
+    bereich: $("#bereich").value,
+    fach: $("#fach").value.trim(),
+    stil: $("#stil").value,
+    bullets: $("#stichpunkte").value.split("\n").map(s => s.trim()).filter(Boolean)
+  };
+}
+
+function copy(t) {
+  const fallback = () => { const ta = document.createElement("textarea"); ta.value = t; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); };
+  if (navigator.clipboard) navigator.clipboard.writeText(t).catch(fallback); else fallback();
+}
+
+function btn(text, fn, cls) {
+  const b = document.createElement("button");
+  b.textContent = text; if (cls) b.className = cls; b.onclick = fn; return b;
+}
+
+function renderList() {
+  const list = $("#list");
+  list.innerHTML = "";
+  $("#cnt").textContent = entries.length ? `(${entries.length})` : "";
+  if (!entries.length) { list.innerHTML = '<p class="hint">Noch keine Einträge.</p>'; return; }
+  [...entries].sort((a, b) => b.datum.localeCompare(a.datum)).forEach(e => {
+    const box = document.createElement("div");
+    box.className = "card entry";
+    const h = document.createElement("h3");
+    h.textContent = fmtDate(e.datum) + (e.woche ? " · " + e.woche : "") + " · " + label(e.bereich);
+    const ta = document.createElement("textarea");
+    ta.className = "out";
+    ta.value = e.text;
+    ta.addEventListener("change", () => { e.text = ta.value; persist(); });
+    const row = document.createElement("div");
+    row.className = "btns";
+    row.append(
+      btn("Kopieren", () => copy(ta.value), "ghost"),
+      btn("Löschen", () => { entries = entries.filter(x => x.id !== e.id); persist(); renderList(); }, "danger")
+    );
+    box.append(h, ta, row);
+    list.append(box);
+  });
+}
+
+$("#datum").value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+$("#bereich").onchange = () => { $("#fachWrap").hidden = $("#bereich").value !== "bs"; };
+
+$("#btnGo").onclick = () => {
+  const inp = currentInput();
+  if (!inp.bullets.length) { $("#stichpunkte").focus(); return; }
+  last = inp;
+  $("#out").value = formulieren(inp);
+  $("#resultCard").hidden = false;
+};
+
+$("#btnRe").onclick = () => { if (last) $("#out").value = formulieren(last); };
+$("#btnCopy").onclick = () => copy($("#out").value);
+
+$("#btnSave").onclick = () => {
+  if (!last) return;
+  const cur = currentInput();
+  entries.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    datum: cur.datum, woche: cur.woche, bereich: last.bereich, fach: last.fach,
+    stil: last.stil, bullets: last.bullets, text: $("#out").value.trim()
+  });
+  persist();
+  renderList();
+  const b = $("#btnSave");
+  b.textContent = "Gespeichert ✓";
+  setTimeout(() => (b.textContent = "Im Berichtsheft speichern"), 1500);
+};
+
+$("#btnExport").onclick = () => {
+  if (!entries.length) return;
+  const txt = [...entries].sort((a, b) => a.datum.localeCompare(b.datum))
+    .map(e => fmtDate(e.datum) + (e.woche ? " (" + e.woche + ")" : "") + " – " + label(e.bereich) + "\n" + e.text)
+    .join("\n\n");
+  const url = URL.createObjectURL(new Blob([txt], { type: "text/plain;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = "berichtsheft.txt"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+
+// Vorschläge zum Anklicken (Tätigkeiten im Einzelhandel, Ausbildungsbetrieb)
+const PALETTE = {
+  betrieb: [
+    ["Warenannahme und Lager", ["Die Annahme der Lieferung", "Die Kontrolle des Lieferscheins", "Die Einlagerung der Ware im Lager",
+      "Die Prüfung des Mindesthaltbarkeitsdatums", "Die Sortierung der Ware nach Lagerplatz", "Die Kontrolle der Warenverpackung"]],
+    ["Präsentation und Verkaufsfläche", ["Das Einräumen der Ware ins Regal", "Das Auffüllen der Regale", "Das Auszeichnen der Ware mit Preisschildern",
+      "Der Aufbau der Wochenaktion", "Die Pflege der Warenpräsentation", "Das Ausrichten der Ware im Regal", "Der Umbau der Zweitplatzierung"]],
+    ["Kasse und Kundschaft", ["Die Bedienung der Kundschaft an der Kasse", "Die Beratung der Kundschaft zu Produkten", "Das Kassieren der Einkäufe",
+      "Die Kassenabrechnung", "Die Rücknahme des Leerguts", "Die Bearbeitung einer Reklamation", "Die Unterstützung der Kundschaft bei der Produktsuche"]],
+    ["Bestand und Bestellung", ["Die Kontrolle der Bestände", "Die Korrektur der Bestände", "Die Nachbestellung der fehlenden Artikel",
+      "Die Durchführung der Inventur", "Die Erfassung der Bestände im Warenwirtschaftssystem", "Die Prüfung der Bestellvorschläge"]],
+    ["Frische und Hygiene", ["Die Kontrolle der Kühlkette", "Die Entsorgung abgelaufener Ware", "Die Reinigung der Kühlregale",
+      "Die Prüfung der Frischware", "Die Kontrolle der Hygienevorschriften"]],
+    ["Ausbildung und Betrieb", ["Die Teilnahme an einer Schulung", "Die Einarbeitung in das Warenwirtschaftssystem",
+      "Die Dokumentation der Tätigkeiten im Berichtsheft"]]
+  ],
+  bs: [
+    ["Berufsschule", ["Kaufvertrag", "Rechtsfähigkeit der Personen", "Buchungssätze in der Buchführung", "Werbung und Verkaufsförderung",
+      "Warenwirtschaft und Bestandsführung", "Marketing im Einzelhandel", "Vorsteuer beim Einkauf"]]
+  ]
+};
+
+function renderChips() {
+  const box = $("#chips");
+  const mode = $("#bereich").value === "bs" ? "bs" : "betrieb";
+  box.innerHTML = "";
+  const present = new Set($("#stichpunkte").value.split("\n").map(x => x.trim()));
+  PALETTE[mode].forEach(([title, items]) => {
+    const g = document.createElement("div");
+    g.className = "chipgrp";
+    g.textContent = title;
+    box.append(g);
+    items.forEach(text => {
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "chip" + (present.has(text) ? " used" : "");
+      c.textContent = text;
+      c.onclick = () => {
+        const ta = $("#stichpunkte");
+        const lines = ta.value.split("\n").map(x => x.trim()).filter(Boolean);
+        if (!lines.includes(text)) lines.push(text);
+        ta.value = lines.join("\n") + "\n";
+        renderChips();
+      };
+      box.append(c);
+    });
+  });
+}
+
+renderList();
+renderChips();
+$("#bereich").addEventListener("change", renderChips);
+</script>
+</body>
+</html>
